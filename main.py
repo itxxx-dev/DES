@@ -1,5 +1,7 @@
 #Стандартные таблицы DES (FIPS 46-3)
 #Нумерация битов: 1-based, слева направо (1 — старший бит числа)
+import secrets
+import numpy as np
 
 IP = [
     58, 50, 42, 34, 26, 18, 10, 2,
@@ -127,3 +129,53 @@ S_BOXES = [
         [2, 1, 14, 7, 4, 10, 8, 13, 15, 12, 9, 0, 3, 5, 6, 11],
     ],
 ]
+def permutate(val, table, width):
+    bits = [] #от старшего бита(0-я позиция, до младшего бита ключа)
+    #Извлечем сначало все width бита поочередно слева направо(от старшего к младшему разряду и запишем их в масив для дальнейшего выбора с подстановкой PC1)
+    for i in range(1, width+1):
+        bit_i = (val >> (width - i))&1
+        bits.append(bit_i)
+    table_index = np.array(table) - 1
+    permutated_bits_positions = [bits[i] for i in table_index]
+    permutated_res = permutated_bits_positions[0]
+    #Теперь поочередности вставляю извлеченные с таблицы биты в соответствующем порядке, вставляя каждый дизюнкцией и сдвигаясь в лево на 1 елемент шифтом
+    for j in range(1, len(table)):
+        permutated_res = (permutated_res << 1 | permutated_bits_positions[j])
+    return permutated_res
+
+#Реализую сначало генератор 16-ти ключей относительно стартового
+def K(initial_key):
+    key = initial_key
+    print(f"Initial key: {key:064b}\n")
+    width=64
+    pc1_key_binary = permutate(key, PC1, width)
+    print(f"Binary key representation: {pc1_key_binary:056b}")
+
+    #Разделю на левую и правую часть по 28 бит мои 56 бит
+    half_ones = 0
+    for i in range(0, 28):
+        if(i!=27):
+            half_ones = (half_ones | 1) << 1
+        else:
+            half_ones = (half_ones | 1)
+    print(f"Half ones: {half_ones:056b}")
+    left_part = pc1_key_binary >> 28
+    right_part = pc1_key_binary & half_ones
+    print("\n")
+    print(f"PC1 left part: {left_part:028b}")
+    print(f"PC1 right part: {right_part:028b}")
+
+    # Делаем цикличные сдвиги, и PC2, заполняя ключи под каждую итерацию 0-15
+    keys = []
+    for i in range(0, len(SHIFTS)):
+        s = SHIFTS[i]
+        left_part = ((left_part << s) | (left_part >> (28 - s))) & half_ones
+        right_part = ((right_part << s) | (right_part >> (28 - s))) & half_ones
+        total_shifted_key = (left_part << 28) | right_part
+        total_shifted_permutated_key = permutate(total_shifted_key, PC2, 56)
+        keys.append(total_shifted_permutated_key)
+        print(f"Final key on iter {i}: {total_shifted_permutated_key:012X}")
+    return keys
+K(0x133457799BBCDFF1)
+
+
