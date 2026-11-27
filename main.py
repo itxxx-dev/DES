@@ -214,10 +214,7 @@ def F(Ri, current_key):
 
 
 #Само DES ядро
-def DES(initial_key, data, decrypt=False):
-    keys = K(initial_key)
-    if decrypt == True:
-        keys = keys[::-1]
+def DES(data,  keys):
     IP_data = permutate(data, IP, width=64) #starting permutated data
     half_ones = 0
     for i in range(0, 32):
@@ -243,15 +240,29 @@ def DES(initial_key, data, decrypt=False):
             right_part = F_res ^ left_part_prev
             right_parts.append(right_part)
 
+def des_block(initial_key, blocks, decrypt=False):
+    keys = K(initial_key)
+    enc_blocks = []
+    dec_blocks = []
+    if decrypt == False:
+        for block in blocks:
+            enc_blocks.append(DES(block, keys))
+        return enc_blocks
+    else:
+        keys = keys[::-1]
+        for block in blocks:
+            dec_blocks.append(DES(block, keys))
+        return dec_blocks
+
 
 key = 0x133457799BBCDFF1
-plaintext = 0x0123456789ABCDEF
-
-cipher = DES(key, plaintext)
-decrypted = DES(key, cipher, decrypt=True)
-
-print(f"Cipher:    {cipher:016X}")
-print(f"Decrypted: {decrypted:016X}")
+plaintext1 = 0x0123456789A
+plaintext2 = 0x0123456789A
+blocks = [plaintext1, plaintext2]
+encrypted_blocks = des_block(key, blocks, False)
+decrypted_blocks = des_block(key, encrypted_blocks, True)
+print(f"Encrypted block1: {encrypted_blocks[0]:016X}, Encrypted block2: {encrypted_blocks[1]:016X}\n")
+print(f"Decrypted block1: {decrypted_blocks[0]:016X}, Decrypted block2: {decrypted_blocks[1]:016X}\n")
 
 
 
