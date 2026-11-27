@@ -176,6 +176,82 @@ def K(initial_key):
         keys.append(total_shifted_permutated_key)
         print(f"Final key on iter {i}: {total_shifted_permutated_key:012X}")
     return keys
-K(0x133457799BBCDFF1)
+
+
+
+def F(Ri, current_key):
+    E_right = permutate(Ri, E, 32)
+    xor_res = E_right ^ current_key
+    # сформирую 8 S блоков по маске
+    s_blocks = []
+    mask = 1
+    for i in range(1, 6):
+        mask = (mask << 1) | 1
+    for i in range(8):
+        s = xor_res & mask
+        s_blocks.append(s)
+        xor_res = xor_res >> 6
+    s_blocks.reverse()
+    # Извлеку масками столбцов и рядков позиции(для рядков 1-й и 6-й бит для столбцов 2-5 промежуточные), и буду ссылаться на коректные 4-х битные позиции для каждого S блока
+    s_four_blocks = []
+    mask_cols = 30 #011110
+    for i in range(0, 8):
+        s_bits = []
+        for j in range(1, 7):
+            res_j = (s_blocks[i] >> (6 - j)) & 1
+            s_bits.append(res_j)
+        si_row_idx = (s_bits[0] << 1) | s_bits[5]
+        si_col_idx = (s_blocks[i] & mask_cols) >> 1
+        si_four_bites = S_BOXES[i][si_row_idx][si_col_idx]
+        s_four_blocks.append(si_four_bites)
+
+    # Обьеденим все теперь уже 4-х битные блоки в один 32-х битный
+    s_union = s_four_blocks[0]
+    for i in range(1, 8):
+        s_union = (s_union << 4) | s_four_blocks[i]
+    f_res = permutate(s_union, P, 32)
+    return f_res
+
+
+#Само DES ядро
+def DES(initial_key, data, decrypt=False):
+    keys = K(initial_key)
+    if decrypt == True:
+        keys = keys[::-1]
+    IP_data = permutate(data, IP, width=64) #starting permutated data
+    half_ones = 0
+    for i in range(0, 32):
+        if(i!=31):
+            half_ones = (half_ones | 1) << 1
+        else:
+            half_ones = (half_ones | 1)
+    left_part = IP_data >> 32
+    right_part = IP_data & half_ones
+    left_parts = [left_part]
+    right_parts = [right_part]
+
+    for i in range(0, 17):
+        if i == 16:
+            total_encrypted_data = (right_part<<32) | left_part  # Сделаем финальную перестановку обратную(левую с правой части местами меняем, как я проверял в тетради это и даст ту самую ключевую способность обратного хода в том же самом алгоритме для дешифровки)
+            return permutate(total_encrypted_data, FP, width=64) # И финальное перемешивание перестановленных данных возвращаю, как защифрованный результат
+        else:
+            current_key = keys[i]
+            left_part_prev = left_part
+            left_part = right_part
+            left_parts.append(left_part)
+            F_res = F(right_part, current_key)
+            right_part = F_res ^ left_part_prev
+            right_parts.append(right_part)
+
+
+key = 0x133457799BBCDFF1
+plaintext = 0x0123456789ABCDEF
+
+cipher = DES(key, plaintext)
+decrypted = DES(key, cipher, decrypt=True)
+
+print(f"Cipher:    {cipher:016X}")
+print(f"Decrypted: {decrypted:016X}")
+
 
 
