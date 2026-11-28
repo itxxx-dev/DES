@@ -1,6 +1,7 @@
 #Стандартные таблицы DES (FIPS 46-3)
 #Нумерация битов: 1-based, слева направо (1 — старший бит числа)
 import secrets
+
 import numpy as np
 
 IP = [
@@ -253,16 +254,126 @@ def des_block(initial_key, blocks, decrypt=False):
         for block in blocks:
             dec_blocks.append(DES(block, keys))
         return dec_blocks
+def pad_and_blocks_creator():
+    file_name = input("Enter file adress: ")
+    f = open(file_name, 'r')
+    data = f.read()
+    f.close()
+    size = len(data)
+    print(f"File size: ", size)
+    print(f"File data: {data}")
+    print("Printing binary representation of each file's characted ASCII code: ") #каждый символ аски и есть 1 байт в нашем случае, поетому аналогичным образом будем на это количество ориентироваться, разбивать по 8 байт их циклично и последний блок паддингом дополнять
+    codes_arr = []
+    blocks_arr = []
+    for char in data:
+        print(f"{ord(char):08b}")
+        codes_arr.append(ord(char))
+    temp_value = 0
+    blocks_amount = (len(codes_arr) // 8) + 1 #тот самый паддинг блочек наш добавили в любом случае
+    current_block = 0
+    bites_last_counter = 0
+    for i in range(0, len(codes_arr)):
+        if i % 8 == 0 and i != 0:
+            blocks_arr.append(temp_value)
+            print(f"Block {current_block}: {blocks_arr[current_block]:064b}")
+            temp_value = 0
+            current_block += 1
+            bites_last_counter = 0
+        temp_value = (temp_value << 8) | (codes_arr[i])
+        bites_last_counter += 1
+        if i == len(codes_arr) - 1:
+            blocks_arr.append(temp_value)
+            print(f"Block {current_block}: {blocks_arr[current_block]:064b}")
+            temp_value = 0
+    # Наконец реализуем падинги для последнего блока каким-бы он ни был
+    bites_pad = 8 - (bites_last_counter  % 8)
+    print("Bites padding: ", bites_pad)
+    print("Adding padding to last block...")
+    added = 0
+    if bites_pad != 8:
+        for i in range(0, bites_pad):
+            blocks_arr[current_block] = (blocks_arr[current_block] << 8) | bites_pad
+        print(f"Padding has been added, the resulted last padded block is: \n{blocks_arr[current_block]:064b}")
+    else: #А вот если в последнем блоке ровно 8 байт, то чтобі не ломать логику генерируем новый блок с 8 байт, где каждый байт соответственно будет восьмеркой
+        for i in range(0, bites_pad):
+            added = (added << 8) | 8
+        blocks_arr.append(added)
+        print(f"Padding has been added, the resulted last padded block is: \n{blocks_arr[-1]:064b}")
+
+    return blocks_arr
+
+def unpad_and_data_retriever(blocks):
+    blocks_copy = blocks.copy()
+    blocks_len = len(blocks)
+    retrieved_data_characters_arr = []
+    if blocks_len == 0:
+        return 0
+    else:
+        for i in range(0, blocks_len):
+            arr_of_chars_iter = []
+            if i != blocks_len - 1:
+                for j in range(0, 8):
+                    character = chr(blocks_copy[i] & 0xFF)
+                    arr_of_chars_iter.append(character)
+                    blocks_copy[i] = (blocks_copy[i] >> 8)
+            else:
+                l = 0
+                j = 0
+                last_val = blocks_copy[i] & 0xFF
+                inner_iterator = 0
+                while j < 8:
+                    if (last_val >= 1) and (last_val <= 8):
+                        res = last_val
+                        while (res == last_val) and (l == 0) and (inner_iterator != last_val):
+                            blocks_copy[i] = (blocks_copy[i] >> 8)
+                            res = blocks_copy[i] & 0xFF
+                            j+=1
+                            inner_iterator += 1
+                        l=1
+                        if (inner_iterator == last_val):
+                            if j != 8:
+                                character = chr(blocks_copy[i] & 0xFF)
+                                arr_of_chars_iter.append(character)
+                                blocks_copy[i] = (blocks_copy[i] >> 8)
+                                j+=1
+                            else:
+                                break
+                        else:
+                            print("Последний блок либо был не верно дешифрован либо побился, ибо не верным количеством битом он дополнен")
+                            return 0
+                    else:
+                        print("Последний блок либо был не верно дешифрован либо побился, ибо не верным количеством битом он дополнен")
+                        return 0
+
+
+
+
+            arr_of_chars_iter = np.array(arr_of_chars_iter)
+            arr_of_chars_iter = np.flip(arr_of_chars_iter)
+            retrieved_data_characters_arr.extend(arr_of_chars_iter) #посимвольно добавляем результаты каждого блока
+            print(f"Block: {i}, arr of chars: {arr_of_chars_iter}")
+            print("\n")
+
+
+
+        result = "".join(retrieved_data_characters_arr) #Деконвертируем полученные символы в исходное стартовое предложение с файла
+        return result
+
+
+
+
+
+
+
+
+
+
 
 
 key = 0x133457799BBCDFF1
-plaintext1 = 0x0123456789A
-plaintext2 = 0x0123456789A
-blocks = [plaintext1, plaintext2]
+blocks = pad_and_blocks_creator()
 encrypted_blocks = des_block(key, blocks, False)
 decrypted_blocks = des_block(key, encrypted_blocks, True)
-print(f"Encrypted block1: {encrypted_blocks[0]:016X}, Encrypted block2: {encrypted_blocks[1]:016X}\n")
-print(f"Decrypted block1: {decrypted_blocks[0]:016X}, Decrypted block2: {decrypted_blocks[1]:016X}\n")
-
-
+resulted = unpad_and_data_retriever(decrypted_blocks)
+print(f"Resulted message from file encrypted: {resulted}")
 
