@@ -241,19 +241,56 @@ def DES(data,  keys):
             right_part = F_res ^ left_part_prev
             right_parts.append(right_part)
 
-def des_block(initial_key, blocks, decrypt=False):
+def des_block(initial_key, blocks, decrypt=False, mode="ECB", IV=None):
     keys = K(initial_key)
     enc_blocks = []
     dec_blocks = []
-    if decrypt == False:
-        for block in blocks:
-            enc_blocks.append(DES(block, keys))
-        return enc_blocks
-    else:
-        keys = keys[::-1]
-        for block in blocks:
-            dec_blocks.append(DES(block, keys))
-        return dec_blocks
+    if mode == "ECB":
+        if decrypt == False:
+            for block in blocks:
+                enc_blocks.append(DES(block, keys))
+            print("Printing encryped blocks in ECВ mode: \n")
+            k = 0
+            for block in enc_blocks:
+                print(f"Encrypted block {k}: {block:016X}")
+                k+=1
+            return enc_blocks
+        else:
+            keys = keys[::-1]
+            for block in blocks:
+                dec_blocks.append(DES(block, keys))
+            return dec_blocks
+    elif mode == "CBC":
+        if decrypt == False:
+            if IV is None:
+                IV = secrets.randbits(64) #Если не задали инициализатор, то генерим, иначе берем пользовательский
+            pred_cipher = IV
+            for block in blocks:
+                block_corrected = block ^ pred_cipher
+                encrypted_block = DES(block_corrected, keys)
+                pred_cipher = encrypted_block
+                enc_blocks.append(encrypted_block)
+            print("Printing encryped blocks in СBC mode: \n")
+            k = 0
+            for block in enc_blocks:
+                print(f"Encrypted block {k}: {block:016X}")
+                k+=1
+            return [IV, enc_blocks]
+        else:
+            if IV is not None:
+                keys = keys[::-1]
+                pred_cipher = IV
+                for block in blocks:
+                    decrypted_corrected = DES(block, keys)
+                    decrypted_real = decrypted_corrected ^ pred_cipher
+                    dec_blocks.append(decrypted_real)
+                    pred_cipher = block
+            else:
+                print("IV WAS NOT GIVEN...")
+                return 0
+            return dec_blocks
+
+
 def pad_and_blocks_creator():
     file_name = input("Enter file adress: ")
     f = open(file_name, 'r')
@@ -369,11 +406,21 @@ def unpad_and_data_retriever(blocks):
 
 
 
+if __name__ == "__main__":
+    key = 0x133457799BBCDFF1
+    blocks = pad_and_blocks_creator()
 
-key = 0x133457799BBCDFF1
-blocks = pad_and_blocks_creator()
-encrypted_blocks = des_block(key, blocks, False)
-decrypted_blocks = des_block(key, encrypted_blocks, True)
-resulted = unpad_and_data_retriever(decrypted_blocks)
-print(f"Resulted message from file encrypted: {resulted}")
+    #CBC TEST
+    arr_res = des_block(key, blocks, False, mode="CBC", IV=None)
+    IV = arr_res[0]
+    encrypted_blocks = arr_res[1]
+    decrypted_blocks = des_block(key, encrypted_blocks, True, mode="CBC", IV=IV)
+    resulted = unpad_and_data_retriever(decrypted_blocks)
+    print(f"Resulted message from file decrypted(СBC MODE): {resulted}")
+    print("\n\n")
+    #ECB TEST
+    enc_res = des_block(key, blocks, decrypt=False, mode="ECB")
+    dec_res = des_block(key, enc_res, decrypt=True, mode="ECB")
+    resulted = unpad_and_data_retriever(dec_res)
+    print(f"Resulted message from file decrypted(ECB MODE): {resulted}")
 
